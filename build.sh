@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FreshLink Build Script
+# AgroVault Build Script
 # Compiles all Java source files with the MySQL JDBC connector on classpath
 
 set -e
@@ -7,7 +7,7 @@ set -e
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$PROJECT_DIR"
 
-echo "=== Building FreshLink (CA3 Java Console Application) ==="
+echo "=== Building AgroVault (CA3 Java Console Application) ==="
 
 # Find a working javac
 JAVAC_CMD=""

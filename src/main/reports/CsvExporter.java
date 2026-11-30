@@ -3,9 +3,11 @@ package main.reports;
 import main.dao.FarmerDAO;
 import main.dao.OrderAllocationDAO;
 import main.dao.OrderDAO;
+import main.dao.PaymentDAO;
 import main.model.Farmer;
 import main.model.Order;
 import main.model.OrderAllocation;
+import main.model.Payment;
 
 import java.io.BufferedWriter;
 import java.io.File;
@@ -13,7 +15,10 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.time.format.DateTimeFormatter;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Concepts Demonstrated: Java File Handling, I/O Streams (FileWriter, BufferedWriter, PrintWriter),
@@ -25,11 +30,17 @@ public class CsvExporter {
     private final FarmerDAO farmerDAO;
     private final OrderDAO orderDAO;
     private final OrderAllocationDAO allocationDAO;
+    private final PaymentDAO paymentDAO;
 
     public CsvExporter(FarmerDAO farmerDAO, OrderDAO orderDAO, OrderAllocationDAO allocationDAO) {
+        this(farmerDAO, orderDAO, allocationDAO, null);
+    }
+
+    public CsvExporter(FarmerDAO farmerDAO, OrderDAO orderDAO, OrderAllocationDAO allocationDAO, PaymentDAO paymentDAO) {
         this.farmerDAO = farmerDAO;
         this.orderDAO = orderDAO;
         this.allocationDAO = allocationDAO;
+        this.paymentDAO = paymentDAO;
     }
 
     /**
@@ -44,6 +55,13 @@ public class CsvExporter {
         }
 
         List<Farmer> farmers = farmerDAO.findAll();
+        Map<String, Double> earningsMap = (paymentDAO != null) ?
+                paymentDAO.findAll().stream()
+                        .filter(p -> p.getFarmerId() != null && !p.getFarmerId().trim().isEmpty())
+                        .collect(Collectors.groupingBy(
+                                p -> p.getFarmerId().trim().toUpperCase(),
+                                Collectors.summingDouble(Payment::getAmountPaid)))
+                : Collections.emptyMap();
 
         try (PrintWriter writer = new PrintWriter(new BufferedWriter(new FileWriter(file)))) {
             // Write CSV Header
@@ -51,12 +69,15 @@ public class CsvExporter {
 
             // Write Data Rows
             for (Farmer f : farmers) {
+                String key = (f.getId() == null) ? "" : f.getId().trim().toUpperCase();
+                double fromPayments = earningsMap.getOrDefault(key, 0.0);
+                double earned = Math.max(fromPayments, f.getTotalEarnings());
                 writer.printf("%s,\"%s\",\"%s\",\"%s\",%.2f%n",
                         escapeCsv(f.getId()),
                         escapeCsv(f.getName()),
                         escapeCsv(f.getPhone()),
                         escapeCsv(f.getLocation()),
-                        f.getTotalEarnings());
+                        earned);
             }
         }
 

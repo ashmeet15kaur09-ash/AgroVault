@@ -66,11 +66,13 @@ public class FarmerDAO {
      * Finds a farmer by ID using JDBC PreparedStatement.
      */
     public Farmer findById(String id) {
+        if (id == null) return null;
+        String trimmedId = id.trim();
         String sql = "SELECT farmer_id, name, phone, location, total_earnings FROM farmers WHERE farmer_id = ?";
         try (Connection conn = DatabaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            ps.setString(1, id);
+            ps.setString(1, trimmedId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     Farmer f = new Farmer(
@@ -87,7 +89,16 @@ public class FarmerDAO {
         } catch (SQLException e) {
             // Fall back to memoryStore lookup
         }
-        return memoryStore.get(id);
+
+        Farmer found = memoryStore.get(trimmedId);
+        if (found == null) {
+            for (Farmer f : memoryStore.values()) {
+                if (f.getId().equalsIgnoreCase(trimmedId)) {
+                    return f;
+                }
+            }
+        }
+        return found;
     }
 
     /**
@@ -125,17 +136,34 @@ public class FarmerDAO {
      * Updates farmer total earnings within a transactional JDBC connection.
      */
     public void updateEarnings(String farmerId, double additionalEarnings, Connection conn) throws SQLException {
+        if (farmerId == null) return;
+        String cleanId = farmerId.trim();
+
         // Update in-memory record
-        Farmer farmer = memoryStore.get(farmerId);
+        Farmer farmer = memoryStore.get(cleanId);
+        if (farmer == null) {
+            for (Farmer f : memoryStore.values()) {
+                if (f.getId().equalsIgnoreCase(cleanId)) {
+                    farmer = f;
+                    break;
+                }
+            }
+        }
         if (farmer != null) {
             farmer.addEarnings(additionalEarnings);
+        } else {
+            Farmer dbFarmer = findById(cleanId);
+            if (dbFarmer != null) {
+                dbFarmer.addEarnings(additionalEarnings);
+                memoryStore.put(dbFarmer.getId(), dbFarmer);
+            }
         }
 
         if (conn != null && !conn.isClosed()) {
-            String sql = "UPDATE farmers SET total_earnings = total_earnings + ? WHERE farmer_id = ?";
+            String sql = "UPDATE farmers SET total_earnings = COALESCE(total_earnings, 0.0) + ? WHERE farmer_id = ?";
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setDouble(1, additionalEarnings);
-                ps.setString(2, farmerId);
+                ps.setString(2, cleanId);
                 ps.executeUpdate();
             }
         }

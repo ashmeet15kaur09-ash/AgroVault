@@ -1,11 +1,11 @@
 -- =====================================================================
--- FreshLink – Smart Agricultural Produce Management System
+-- AgroVault – Smart Agricultural Produce Management System
 -- Database Schema & Sample Demonstration Data
 -- Database: MySQL
 -- =====================================================================
 
-CREATE DATABASE IF NOT EXISTS freshlink;
-USE freshlink;
+CREATE DATABASE IF NOT EXISTS agrovault;
+USE agrovault;
 
 -- Drop tables in reverse order of foreign key dependencies
 DROP TABLE IF EXISTS payments;

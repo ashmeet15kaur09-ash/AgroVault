@@ -2,7 +2,7 @@ package main.model;
 
 /**
  * Concept Demonstrated: Inheritance & Encapsulation
- * Abstract base class representing any participant (User) in FreshLink.
+ * Abstract base class representing any participant (User) in AgroVault.
  * Farmer and Buyer inherit from this class.
  */
 public abstract class User {

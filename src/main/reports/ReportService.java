@@ -77,8 +77,9 @@ public class ReportService {
      */
     public Map<String, Double> getFarmerEarningsMap() {
         return paymentDAO.findAll().stream()
+                .filter(p -> p.getFarmerId() != null && !p.getFarmerId().trim().isEmpty())
                 .collect(Collectors.groupingBy(
-                        Payment::getFarmerId,
+                        p -> p.getFarmerId().trim().toUpperCase(),
                         Collectors.summingDouble(Payment::getAmountPaid)
                 ));
     }
@@ -121,7 +122,7 @@ public class ReportService {
         List<Map.Entry<String, Double>> topCrops = getMostDemandedCrops();
 
         System.out.println("\n================================================================================");
-        System.out.println("                 FRESHLINK ANALYTICS & IMPACT REPORT");
+        System.out.println("                 AGROVAULT ANALYTICS & IMPACT REPORT");
         System.out.println("================================================================================");
         System.out.printf("  Total Available Produce in Storage   : %,10.1f kg%n", getTotalProduceAvailableKg());
         System.out.printf("  Total Bulk Orders Completed         : %,10d%n", getTotalOrdersCompleted());
@@ -133,7 +134,9 @@ public class ReportService {
             System.out.println("    No farmers registered.");
         } else {
             for (Farmer f : farmers) {
-                double earned = earningsMap.getOrDefault(f.getId(), f.getTotalEarnings());
+                String key = (f.getId() == null) ? "" : f.getId().trim().toUpperCase();
+                double fromPayments = earningsMap.getOrDefault(key, 0.0);
+                double earned = Math.max(fromPayments, f.getTotalEarnings());
                 System.out.printf("    - [%s] %-18s (%-10s) : ₹ %,10.2f%n",
                         f.getId(), f.getName(), f.getLocation(), earned);
             }

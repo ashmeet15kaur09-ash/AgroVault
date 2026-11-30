@@ -20,7 +20,12 @@ public class PaymentDAO {
     private final List<Payment> memoryList = new ArrayList<>();
 
     public void save(Payment payment, Connection conn) throws SQLException {
-        memoryList.add(payment);
+        if (payment == null) return;
+        boolean exists = memoryList.stream()
+                .anyMatch(p -> p.getPaymentId().equalsIgnoreCase(payment.getPaymentId()));
+        if (!exists) {
+            memoryList.add(payment);
+        }
 
         if (conn != null && !conn.isClosed()) {
             String sql = "INSERT INTO payments (payment_id, order_id, farmer_id, amount_paid, payment_date, status) "
@@ -57,6 +62,14 @@ public class PaymentDAO {
                 list.add(p);
             }
             if (!list.isEmpty()) {
+                // Synchronize in-memory cache with database rows
+                for (Payment p : list) {
+                    boolean exists = memoryList.stream()
+                            .anyMatch(mp -> mp.getPaymentId().equalsIgnoreCase(p.getPaymentId()));
+                    if (!exists) {
+                        memoryList.add(p);
+                    }
+                }
                 return list;
             }
         } catch (SQLException ignored) {
@@ -65,9 +78,11 @@ public class PaymentDAO {
     }
 
     public List<Payment> findByFarmerId(String farmerId) {
+        if (farmerId == null) return new ArrayList<>();
+        String cleanId = farmerId.trim();
         List<Payment> list = new ArrayList<>();
         for (Payment p : findAll()) {
-            if (p.getFarmerId().equalsIgnoreCase(farmerId)) {
+            if (p.getFarmerId() != null && p.getFarmerId().trim().equalsIgnoreCase(cleanId)) {
                 list.add(p);
             }
         }

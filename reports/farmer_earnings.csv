@@ -1,5 +1,4 @@
 Farmer_ID,Name,Phone,Location,Total_Earnings_INR
-F001,"Ramesh Kumar","9876543210","Punjab",3000.00
-F002,"Suresh Patel","9876543211","Gujarat",4500.00
-F003,"Anita Devi","9876543212","Haryana",1500.00
-F999,"Test Farmer","9999999999","Punjab",0.00
+F001,"Ramesh Kumar","9876543210","Punjab",9000.00
+F002,"Suresh Patel","9876543211","Gujarat",13500.00
+F003,"Anita Devi","9876543212","Haryana",4500.00

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# FreshLink Execution Script
-# Launches the FreshLink terminal application
+# AgroVault Execution Script
+# Launches the AgroVault terminal application
 
 set -e
 

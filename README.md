@@ -1,7 +1,7 @@
-# FreshLink – Smart Agricultural Produce Management System
+# AgroVault – Smart Agricultural Produce Management System
 **Continuous Assessment 3 (CA3) – Core Java Terminal Console Application**
 
-FreshLink connects farmers, bulk buyers, and shared cold-storage facilities. It prevents agricultural food wastage by tracking crop expiry dates, prioritizing produce using the **FEFO (First Expiring, First Out)** algorithm, fairly distributing orders across eligible farmers, monitoring storage temperatures using background threads, and automatically evacuating stock during thermal breaches.
+AgroVault connects farmers, bulk buyers, and shared cold-storage facilities. It prevents agricultural food wastage by tracking crop expiry dates, prioritizing produce using the **FEFO (First Expiring, First Out)** algorithm, fairly distributing orders across eligible farmers, monitoring storage temperatures using background threads, and automatically evacuating stock during thermal breaches.
 
 ---
 
@@ -102,11 +102,11 @@ java project/
    ```
 3. Configure your MySQL credentials in `config/db.properties`:
    ```properties
-   db.url=jdbc:mysql://localhost:3306/freshlink?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+   db.url=jdbc:mysql://localhost:3306/agrovault?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
    db.user=root
    db.password=your_password_here
    ```
-> **Note for Evaluators:** If MySQL is not running on the target test machine, FreshLink automatically activates its resilient in-memory fallback. All 10 Java concepts, multithreading, FEFO algorithms, and CSV exports remain fully testable without crashing!
+> **Note for Evaluators:** If MySQL is not running on the target test machine, AgroVault automatically activates its resilient in-memory fallback. All 10 Java concepts, multithreading, FEFO algorithms, and CSV exports remain fully testable without crashing!
 
 ---
 

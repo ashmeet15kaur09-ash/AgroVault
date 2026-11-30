@@ -108,13 +108,13 @@ public class OrderService {
             calculatedTotalAmount += itemCost;
             remainingNeeded -= takeQty;
 
-            String allocId = String.format("ALC%03d-%d", System.currentTimeMillis() % 1000, allocIndex++);
+            String allocId = String.format("ALC%06d-%d", System.currentTimeMillis() % 1000000L, allocIndex++);
             OrderAllocation allocation = new OrderAllocation(
-                    allocId, orderId, batch.getBatchId(), batch.getFarmerId(), takeQty, itemCost);
+                    allocId, orderId, batch.getBatchId(), batch.getFarmerId().trim(), takeQty, itemCost);
             allocations.add(allocation);
 
-            String payId = String.format("PAY%03d-%d", System.currentTimeMillis() % 1000, payIndex++);
-            Payment payment = new Payment(payId, orderId, batch.getFarmerId(), itemCost, now, "CREDITED");
+            String payId = String.format("PAY%06d-%d", System.currentTimeMillis() % 1000000L, payIndex++);
+            Payment payment = new Payment(payId, orderId, batch.getFarmerId().trim(), itemCost, now, "CREDITED");
             payments.add(payment);
 
             deductionPlans.add(new BatchDeductionPlan(batch, takeQty));

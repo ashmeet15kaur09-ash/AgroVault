@@ -23,7 +23,7 @@ import java.util.Scanner;
 
 /**
  * =====================================================================
- * FRESHLINK – Smart Agricultural Produce Management System
+ * AGROVAULT – Smart Agricultural Produce Management System
  * Continuous Assessment 3 (CA3) - Java Console Application
  * =====================================================================
  * Main Entry Point and Interactive Terminal Menu Interface.
@@ -105,7 +105,7 @@ public class Main {
 
     private static void initializeApplication() {
         System.out.println("================================================================================");
-        System.out.println("               INITIALIZING FRESHLINK SMART AGRICULTURAL SYSTEM                 ");
+        System.out.println("               INITIALIZING AGROVAULT SMART AGRICULTURAL SYSTEM                 ");
         System.out.println("================================================================================");
 
         // 1. Initialize DAOs
@@ -122,7 +122,7 @@ public class Main {
         inventoryService = new InventoryService(batchDAO, farmerDAO, roomDAO);
         orderService = new OrderService(orderDAO, allocationDAO, batchDAO, farmerDAO, paymentDAO, buyerDAO);
         reportService = new ReportService(batchDAO, orderDAO, allocationDAO, farmerDAO, paymentDAO);
-        csvExporter = new CsvExporter(farmerDAO, orderDAO, allocationDAO);
+        csvExporter = new CsvExporter(farmerDAO, orderDAO, allocationDAO, paymentDAO);
 
         // 3. Initialize & Start Multithreaded Cold Storage Monitor
         coldStorageMonitor = new ColdStorageMonitor(roomDAO, batchDAO);
@@ -143,7 +143,7 @@ public class Main {
 
     private static void printMainMenu() {
         System.out.println("\n========================================");
-        System.out.println("              FRESHLINK                 ");
+        System.out.println("              AGROVAULT                 ");
         System.out.println("  Smart Agricultural Management System  ");
         System.out.println("========================================");
         System.out.println(" 1. Farmer Management");
@@ -410,7 +410,7 @@ public class Main {
 
         } catch (InsufficientStockException e) {
             System.out.println("\n[ORDER REJECTED] " + e.getMessage());
-            System.out.println("Reason: FreshLink ensures reliability by preventing partial unfulfilled promises.");
+            System.out.println("Reason: AgroVault ensures reliability by preventing partial unfulfilled promises.");
         } catch (ValidationException e) {
             System.out.println("\n[VALIDATION FAILED] " + e.getMessage());
         } catch (SQLException e) {
@@ -517,7 +517,9 @@ public class Main {
         System.out.printf("  %-10s | %-20s | %-15s | %s%n", "Farmer ID", "Name", "Location", "Total Earnings");
         System.out.println("----------------------------------------------------------------------------------");
         for (Farmer f : farmers) {
-            double earned = earningsMap.getOrDefault(f.getId(), f.getTotalEarnings());
+            String key = (f.getId() == null) ? "" : f.getId().trim().toUpperCase();
+            double fromPayments = earningsMap.getOrDefault(key, 0.0);
+            double earned = Math.max(fromPayments, f.getTotalEarnings());
             System.out.printf("  %-10s | %-20s | %-15s | ₹ %,10.2f%n",
                     f.getId(), f.getName(), f.getLocation(), earned);
         }
@@ -581,7 +583,7 @@ public class Main {
     // =========================================================================
     private static void runDemonstrationScenario() {
         System.out.println("\n********************************************************************************");
-        System.out.println("              FRESHLINK CA3 COMPLETE DEMONSTRATION SCENARIO                     ");
+        System.out.println("              AGROVAULT CA3 COMPLETE DEMONSTRATION SCENARIO                     ");
         System.out.println("********************************************************************************");
         System.out.println("Scenario Specifications:");
         System.out.println("  - Farmer 1 (F001, Ramesh Kumar): 100 kg Tomatoes, expiry in 2 days (Room R001)");
@@ -596,8 +598,22 @@ public class Main {
 
         System.out.println("\n>>> STEP 3 & 4: Buyer B001 Places Bulk Order for 300 kg Tomatoes");
         System.out.println("Executing FEFO Algorithm (PriorityQueue sorting by earliest expiry):");
+
+        // Ensure demonstration tomato batches have stock if running repeatedly
+        double availableTomatoes = batchDAO.findAll().stream()
+                .filter(b -> "Tomatoes".equalsIgnoreCase(b.getCropName()) && !"DEPLETED".equalsIgnoreCase(b.getStatus()))
+                .mapToDouble(ProduceBatch::getQuantityKg)
+                .sum();
+        if (availableTomatoes < 300.0) {
+            LocalDate today = LocalDate.now();
+            batchDAO.save(new ProduceBatch("BAT001", "F001", "Tomatoes", 100.0, 100.0, today.plusDays(2), "R001", 30.0, "AVAILABLE"));
+            batchDAO.save(new ProduceBatch("BAT002", "F002", "Tomatoes", 150.0, 150.0, today.plusDays(4), "R001", 30.0, "AVAILABLE"));
+            batchDAO.save(new ProduceBatch("BAT003", "F003", "Tomatoes", 200.0, 200.0, today.plusDays(7), "R002", 30.0, "AVAILABLE"));
+        }
+
+        String demoOrderId = (orderDAO.findById("ORD-DEMO-01") == null) ? "ORD-DEMO-01" : "ORD-DEMO-" + (System.currentTimeMillis() % 10000);
         try {
-            OrderResult res = orderService.placeBulkOrder("ORD-DEMO-01", "B001", "Tomatoes", 300.0);
+            OrderResult res = orderService.placeBulkOrder(demoOrderId, "B001", "Tomatoes", 300.0);
             System.out.println("[ORDER ALLOCATION RESULTS]");
             for (OrderAllocation alloc : res.getAllocations()) {
                 Farmer f = userService.getFarmerById(alloc.getFarmerId());
@@ -633,11 +649,11 @@ public class Main {
     }
 
     private static void exitApplication() {
-        System.out.println("\nShutting down FreshLink...");
+        System.out.println("\nShutting down AgroVault...");
         if (coldStorageMonitor != null) {
             coldStorageMonitor.stopMonitoring();
         }
-        System.out.println("Thank you for using FreshLink – Smart Agricultural Produce Management System!");
+        System.out.println("Thank you for using AgroVault – Smart Agricultural Produce Management System!");
     }
 
     // =========================================================================
