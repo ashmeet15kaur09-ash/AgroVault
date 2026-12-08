@@ -127,6 +127,15 @@ javac -cp "lib/mysql-connector-j-8.3.0.jar:src" -d out $(find src -name "*.java"
 java -cp "lib/mysql-connector-j-8.3.0.jar:out" main.Main
 ```
 
+### Option C: Full-Stack 3D Digital Twin (React Three Fiber + Spring Boot + Python FastAPI)
+```bash
+./start-fullstack.sh
+```
+This starts all three layers:
+- **3D Web Frontend (`frontend/`):** React + Vite + React Three Fiber (`http://localhost:5173`)
+- **Java REST API (`backend/`):** Spring Boot 3.4 wrapping the Core Java services (`http://localhost:8080/api/v1/health`)
+- **Python AI Microservice (`ai-service/`):** FastAPI spoilage risk & dynamic pricing predictor (`http://localhost:8000/docs`)
+
 ---
 
 ## 6. Demonstration Scenario Walkthrough (Section 8)
