@@ -10,6 +10,7 @@ import {
   ShoppingCart,
   Snowflake,
   TrendingUp,
+  Truck,
 } from 'lucide-react';
 import WarehouseScene3D from './components/WarehouseScene3D';
 import { agrovaultApi } from './api/agrovaultApi';
@@ -26,6 +27,7 @@ export default function App() {
   const [selectedRoomId, setSelectedRoomId] = useState(null);
   const [selectedBatch, setSelectedBatch] = useState(null);
   const [highlightedBatchIds, setHighlightedBatchIds] = useState(new Set());
+  const [dispatchEvent, setDispatchEvent] = useState(null);
   const [autoRotate, setAutoRotate] = useState(true);
   const [activeTab, setActiveTab] = useState('rooms'); // rooms | orders | ai
   const [logs, setLogs] = useState([]);
@@ -123,27 +125,51 @@ export default function App() {
     }
   };
 
-  const handlePlaceOrder = async (e) => {
-    e.preventDefault();
+  const executeOrderAndDispatch = async (buyerId, cropName, quantityKg) => {
     try {
       setErrorMsg('');
-      const res = await agrovaultApi.placeOrder({
-        buyerId: orderForm.buyerId,
-        cropName: orderForm.cropName,
-        quantityKg: Number(orderForm.quantityKg),
+      const batchRoomMap = {};
+      batches.forEach((b) => {
+        batchRoomMap[b.batchId] = b.roomId;
       });
-      const allocIds = new Set((res.allocations || []).map((a) => a.batchId));
+
+      const res = await agrovaultApi.placeOrder({
+        buyerId,
+        cropName,
+        quantityKg: Number(quantityKg),
+      });
+
+      const allocsWithRoom = (res.allocations || []).map((a) => ({
+        ...a,
+        fromRoomId: batchRoomMap[a.batchId] || 'R001',
+      }));
+      const allocIds = new Set(allocsWithRoom.map((a) => a.batchId));
+
       setHighlightedBatchIds(allocIds);
       setTimeout(() => setHighlightedBatchIds(new Set()), 2200);
 
-      const summary = (res.allocations || [])
+      setDispatchEvent({
+        id: Date.now(),
+        orderId: res.order.orderId,
+        cropName: res.order.cropName,
+        totalKg: res.order.requestedQuantityKg,
+        totalAmount: res.order.totalAmount,
+        allocations: allocsWithRoom,
+      });
+
+      const summary = allocsWithRoom
         .map((a) => `${a.batchId}: ${a.allocatedQuantityKg}kg (₹${a.amount})`)
         .join(' • ');
-      pushLog(`Order ${res.order.orderId} confirmed (₹${res.order.totalAmount}) → ${summary}`);
+      pushLog(`Order ${res.order.orderId} dispatched by 3D truck (₹${res.order.totalAmount}) → ${summary}`);
       refreshAll();
     } catch (err) {
       setErrorMsg(err.message);
     }
+  };
+
+  const handlePlaceOrder = async (e) => {
+    e.preventDefault();
+    await executeOrderAndDispatch(orderForm.buyerId, orderForm.cropName, orderForm.quantityKg);
   };
 
   const handleAddBatch = async (e) => {
@@ -171,6 +197,7 @@ export default function App() {
       await agrovaultApi.resetDemo();
       setSelectedRoomId(null);
       setSelectedBatch(null);
+      setDispatchEvent(null);
       pushLog('Demo cold rooms & FEFO produce dataset restored.');
       refreshAll();
     } catch (err) {
@@ -251,6 +278,8 @@ export default function App() {
               selectedBatchId={selectedBatch?.batchId}
               highlightedBatchIds={highlightedBatchIds}
               autoRotate={autoRotate}
+              dispatchEvent={dispatchEvent}
+              onDispatchComplete={() => setDispatchEvent(null)}
               onSelectRoom={(id) => setSelectedRoomId((prev) => (prev === id ? null : id))}
               onSelectBatch={(b) => setSelectedBatch(b)}
             />
@@ -263,6 +292,14 @@ export default function App() {
               className="px-3 py-1.5 rounded-lg bg-slate-900/85 backdrop-blur border border-slate-700 text-xs hover:border-sky-400 transition"
             >
               Auto-Orbit: {autoRotate ? 'ON' : 'OFF'}
+            </button>
+            <button
+              onClick={() => executeOrderAndDispatch('B001', 'Tomatoes', 300)}
+              disabled={Boolean(dispatchEvent)}
+              className="px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg transition"
+            >
+              <Truck className="w-3.5 h-3.5" />
+              {dispatchEvent ? 'Dispatching Truck...' : 'Quick Dispatch (300 kg Tomatoes)'}
             </button>
             {selectedRoomId && (
               <button
