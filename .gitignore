@@ -1,6 +1,10 @@
-cat << 'EOF' > .gitignore
 out/
 bin/
 *.class
 .DS_Store
-EOF
+backend/target/
+frontend/node_modules/
+frontend/dist/
+ai-service/.venv/
+ai-service/__pycache__/
+*.pyc

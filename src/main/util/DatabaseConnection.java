@@ -29,6 +29,9 @@ public class DatabaseConnection {
         Properties props = new Properties();
         File configFile = new File("config/db.properties");
         if (!configFile.exists()) {
+            configFile = new File("../config/db.properties");
+        }
+        if (!configFile.exists()) {
             configFile = new File("AgroVault/config/db.properties");
         }
         if (!configFile.exists()) {
