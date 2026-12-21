@@ -28,6 +28,11 @@ export const agrovaultApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  getOrderQuote: (payload) =>
+    request('/orders/quote', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   addBatch: (payload) =>
     request('/batches', {
       method: 'POST',

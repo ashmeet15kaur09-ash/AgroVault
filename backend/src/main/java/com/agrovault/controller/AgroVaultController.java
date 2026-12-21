@@ -124,10 +124,33 @@ public class AgroVaultController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("error", "Room ID '" + roomId + "' not found."));
         }
+        Map<String, String> beforeRooms = new HashMap<>();
+        for (ProduceBatch b : inventoryService.getAllBatches()) {
+            if (!"DEPLETED".equalsIgnoreCase(b.getStatus()) && b.getQuantityKg() > 0) {
+                beforeRooms.put(b.getBatchId(), b.getRoomId());
+            }
+        }
+
         String report = coldStorageMonitor.triggerRoomOverheat(roomId);
+
+        List<Map<String, Object>> evacuations = new ArrayList<>();
+        for (ProduceBatch b : inventoryService.getAllBatches()) {
+            String prevRoom = beforeRooms.get(b.getBatchId());
+            if (prevRoom != null && !prevRoom.equalsIgnoreCase(b.getRoomId())) {
+                Map<String, Object> ev = new LinkedHashMap<>();
+                ev.put("batchId", b.getBatchId());
+                ev.put("cropName", b.getCropName());
+                ev.put("quantityKg", b.getQuantityKg());
+                ev.put("fromRoomId", prevRoom);
+                ev.put("toRoomId", b.getRoomId());
+                evacuations.add(ev);
+            }
+        }
+
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("roomId", roomId);
         response.put("report", report);
+        response.put("evacuations", evacuations);
         response.put("rooms", getRooms());
         response.put("batches", getBatches());
         return ResponseEntity.ok(response);
@@ -207,7 +230,83 @@ public class AgroVaultController {
     public Map<String, Object> getOrders() {
         List<Order> orders = orderDAO.findAll();
         List<OrderAllocation> allocations = allocationDAO.findAll();
-        return Map.of("orders", orders, "allocations", allocations);
+        return Map.of("orders", orders, "allocations", allocations, "payments", orderService.getAllPayments());
+    }
+
+    @PostMapping("/orders/quote")
+    public ResponseEntity<?> quoteOrder(@RequestBody QuoteOrderRequest req) {
+        if (req.cropName() == null || req.cropName().isBlank() || req.quantityKg() <= 0) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Crop name and positive quantity are required."));
+        }
+        PriorityQueue<ProduceBatch> fefoQueue = inventoryService.getBatchesFEFO(req.cropName());
+        double availableKg = fefoQueue.stream().mapToDouble(ProduceBatch::getQuantityKg).sum();
+
+        Map<String, Object> aiRisk = getAiSpoilageRisk();
+        boolean aiOnline = Boolean.TRUE.equals(aiRisk.get("aiServiceOnline"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> predictions = (List<Map<String, Object>>) aiRisk.get("predictions");
+        Map<String, Map<String, Object>> predMap = new HashMap<>();
+        if (predictions != null) {
+            for (Map<String, Object> p : predictions) {
+                predMap.put(String.valueOf(p.get("batch_id")), p);
+            }
+        }
+
+        double remaining = req.quantityKg();
+        double originalTotal = 0.0;
+        double discountedTotal = 0.0;
+        List<Map<String, Object>> breakdown = new ArrayList<>();
+        LocalDate today = LocalDate.now();
+
+        while (remaining > 0 && !fefoQueue.isEmpty()) {
+            ProduceBatch b = fefoQueue.poll();
+            double takeQty = Math.min(b.getQuantityKg(), remaining);
+            remaining -= takeQty;
+
+            Map<String, Object> pred = predMap.get(b.getBatchId());
+            double basePrice = b.getPricePerKg();
+            double discPrice = pred != null
+                    ? ((Number) pred.get("recommended_price_per_kg")).doubleValue()
+                    : orderService.computeEffectiveUnitPrice(b, true, null);
+            int discountPct = pred != null
+                    ? ((Number) pred.get("recommended_discount_pct")).intValue()
+                    : (int) Math.round((1.0 - discPrice / basePrice) * 100.0);
+
+            double lineOriginal = Math.round(takeQty * basePrice * 100.0) / 100.0;
+            double lineDiscounted = Math.round(takeQty * discPrice * 100.0) / 100.0;
+            originalTotal += lineOriginal;
+            discountedTotal += lineDiscounted;
+
+            Farmer farmer = userService.getFarmerById(b.getFarmerId());
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("batchId", b.getBatchId());
+            row.put("farmerId", b.getFarmerId());
+            row.put("farmerName", farmer != null ? farmer.getName() : b.getFarmerId());
+            row.put("roomId", b.getRoomId());
+            row.put("allocatedQuantityKg", takeQty);
+            row.put("daysToExpiry", Math.max(0, ChronoUnit.DAYS.between(today, b.getExpiryDate())));
+            row.put("basePricePerKg", basePrice);
+            row.put("discountedPricePerKg", discPrice);
+            row.put("discountPct", discountPct);
+            row.put("lineOriginal", lineOriginal);
+            row.put("lineTotal", lineDiscounted);
+            breakdown.add(row);
+        }
+
+        double roundedOriginal = Math.round(originalTotal * 100.0) / 100.0;
+        double roundedDiscounted = Math.round(discountedTotal * 100.0) / 100.0;
+        double savings = Math.round((roundedOriginal - roundedDiscounted) * 100.0) / 100.0;
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("sufficient", availableKg >= req.quantityKg());
+        res.put("availableKg", availableKg);
+        res.put("requestedKg", req.quantityKg());
+        res.put("originalTotal", roundedOriginal);
+        res.put("discountedTotal", roundedDiscounted);
+        res.put("totalSavings", savings);
+        res.put("aiServiceOnline", aiOnline);
+        res.put("breakdown", breakdown);
+        return ResponseEntity.ok(res);
     }
 
     @PostMapping("/orders")
@@ -216,10 +315,49 @@ public class AgroVaultController {
             String orderId = (req.orderId() != null && !req.orderId().isBlank())
                     ? req.orderId().trim()
                     : "ORD-" + (System.currentTimeMillis() % 100000);
+            boolean useDynamic = req.applyDynamicDiscount() == null || req.applyDynamicDiscount();
+
+            Map<String, Object> aiRisk = getAiSpoilageRisk();
+            boolean aiOnline = Boolean.TRUE.equals(aiRisk.get("aiServiceOnline"));
+            Map<String, Double> dynamicPriceMap = new HashMap<>();
+            if (useDynamic) {
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> predictions = (List<Map<String, Object>>) aiRisk.get("predictions");
+                if (predictions != null) {
+                    for (Map<String, Object> p : predictions) {
+                        dynamicPriceMap.put(
+                                String.valueOf(p.get("batch_id")),
+                                ((Number) p.get("recommended_price_per_kg")).doubleValue()
+                        );
+                    }
+                }
+            }
+
+            // Compute original base amount before deduction for exact savings display
+            Map<String, Double> batchBasePrices = new HashMap<>();
+            for (ProduceBatch b : inventoryService.getAllBatches()) {
+                batchBasePrices.put(b.getBatchId(), b.getPricePerKg());
+            }
+
             OrderResult result = orderService.placeBulkOrder(
-                    orderId, req.buyerId(), req.cropName(), req.quantityKg()
+                    orderId, req.buyerId(), req.cropName(), req.quantityKg(), useDynamic, dynamicPriceMap
             );
-            return ResponseEntity.status(HttpStatus.CREATED).body(result);
+
+            double originalAmount = result.getAllocations().stream()
+                    .mapToDouble(a -> a.getAllocatedQuantityKg() * batchBasePrices.getOrDefault(a.getBatchId(), 0.0))
+                    .sum();
+            originalAmount = Math.round(originalAmount * 100.0) / 100.0;
+            double savings = Math.max(0.0, Math.round((originalAmount - result.getOrder().getTotalAmount()) * 100.0) / 100.0);
+
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("order", result.getOrder());
+            response.put("allocations", result.getAllocations());
+            response.put("payments", result.getPayments());
+            response.put("originalAmount", originalAmount);
+            response.put("discountSavings", savings);
+            response.put("appliedDynamicDiscount", useDynamic);
+            response.put("aiServiceOnline", aiOnline);
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
         } catch (InsufficientStockException | ValidationException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (SQLException e) {
@@ -336,6 +474,7 @@ public class AgroVaultController {
         );
     }
 
-    public record PlaceOrderRequest(String orderId, String buyerId, String cropName, double quantityKg) {}
+    public record PlaceOrderRequest(String orderId, String buyerId, String cropName, double quantityKg, Boolean applyDynamicDiscount) {}
+    public record QuoteOrderRequest(String cropName, double quantityKg) {}
     public record CreateBatchRequest(String batchId, String farmerId, String cropName, double quantityKg, int daysToExpiry, String roomId, double pricePerKg) {}
 }
