@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Grid, Html, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 
@@ -7,6 +7,14 @@ const ROOM_POSITIONS = {
   R001: [-4.6, 0, 0],
   R002: [0, 0, 0],
   R003: [4.6, 0, 0],
+};
+
+const CAMERA_PRESETS = {
+  overview: { pos: [0, 7.6, 14.5], target: [0, 1.1, 1.0] },
+  R001: { pos: [-4.6, 3.2, 6.2], target: [-4.6, 1.3, 0] },
+  R002: { pos: [0, 3.2, 6.2], target: [0, 1.3, 0] },
+  R003: { pos: [4.6, 3.2, 6.2], target: [4.6, 1.3, 0] },
+  bay: { pos: [0, 4.2, 10.6], target: [0, 1.0, 4.9] },
 };
 
 function getRoomPosition(roomId, index = 0) {
@@ -24,6 +32,50 @@ function getCrateColor(daysToExpiry, riskLevel, isHighlighted) {
 function easeInOutCubic(t) {
   const x = Math.max(0, Math.min(1, t));
   return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+}
+
+/**
+ * Smooth camera preset glider that yields immediately when the user drags OrbitControls.
+ */
+function CameraRig({ cameraPreset, controlsRef }) {
+  const { camera } = useThree();
+  const isTransitioning = useRef(false);
+  const desiredPos = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.pos));
+  const desiredTarget = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.target));
+
+  useEffect(() => {
+    const preset = CAMERA_PRESETS[cameraPreset?.key] || CAMERA_PRESETS.overview;
+    desiredPos.current.set(...preset.pos);
+    desiredTarget.current.set(...preset.target);
+    isTransitioning.current = true;
+  }, [cameraPreset]);
+
+  useEffect(() => {
+    const ctrl = controlsRef.current;
+    if (!ctrl) return;
+    const stopTransition = () => {
+      isTransitioning.current = false;
+    };
+    ctrl.addEventListener('start', stopTransition);
+    return () => ctrl.removeEventListener('start', stopTransition);
+  }, [controlsRef]);
+
+  useFrame((_, delta) => {
+    if (!isTransitioning.current || !controlsRef.current) return;
+    const factor = Math.min(1, delta * 4.2);
+    camera.position.lerp(desiredPos.current, factor);
+    controlsRef.current.target.lerp(desiredTarget.current, factor);
+    controlsRef.current.update();
+
+    if (
+      camera.position.distanceTo(desiredPos.current) < 0.06 &&
+      controlsRef.current.target.distanceTo(desiredTarget.current) < 0.06
+    ) {
+      isTransitioning.current = false;
+    }
+  });
+
+  return null;
 }
 
 /**
@@ -93,6 +145,7 @@ function SolarCanopy3D({ solarMetrics, unsafeCount }) {
 
   return (
     <group position={[0, 0, -2.3]}>
+      {/* Vertical Steel Support Pillars */}
       {pillars.map((x, i) => (
         <mesh key={i} position={[x, 2.0, 0]}>
           <boxGeometry args={[0.16, 4.0, 0.16]} />
@@ -100,17 +153,21 @@ function SolarCanopy3D({ solarMetrics, unsafeCount }) {
         </mesh>
       ))}
 
+      {/* Main Overhead Roof Beam */}
       <mesh position={[0, 4.0, 0.35]}>
         <boxGeometry args={[13.6, 0.18, 2.6]} />
         <meshStandardMaterial color="#1e293b" metalness={0.65} roughness={0.4} />
       </mesh>
 
+      {/* 6 Angled Photovoltaic Solar Panels */}
       {panels.map((x, idx) => (
         <group key={idx} position={[x, 4.28, 0.35]} rotation={[0.26, 0, 0]}>
+          {/* Aluminum Panel Frame */}
           <mesh>
             <boxGeometry args={[1.76, 0.06, 2.15]} />
             <meshStandardMaterial color="#94a3b8" metalness={0.8} roughness={0.25} />
           </mesh>
+          {/* Deep Blue Solar Cell Surface */}
           <mesh position={[0, 0.035, 0]}>
             <boxGeometry args={[1.66, 0.02, 2.05]} />
             <meshStandardMaterial
@@ -124,6 +181,7 @@ function SolarCanopy3D({ solarMetrics, unsafeCount }) {
         </group>
       ))}
 
+      {/* Glowing Energy Conduit Bus */}
       <mesh position={[0, 3.88, 1.15]}>
         <boxGeometry args={[12.8, 0.07, 0.07]} />
         <meshStandardMaterial
@@ -134,6 +192,7 @@ function SolarCanopy3D({ solarMetrics, unsafeCount }) {
         />
       </mesh>
 
+      {/* Floating Solar Telemetry Pill */}
       <Html position={[0, 5.05, 0.35]} center distanceFactor={16}>
         <div className="bg-slate-950/90 border border-emerald-500/40 text-slate-100 px-3 py-1 rounded-full text-xs font-medium shadow-lg whitespace-nowrap pointer-events-none flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -146,6 +205,9 @@ function SolarCanopy3D({ solarMetrics, unsafeCount }) {
   );
 }
 
+/**
+ * Multi-tier industrial steel pallet rack inside each cold room.
+ */
 function PalletRack3D({ unsafe }) {
   const uprights = [
     [-1.25, 1.25, -1.15],
@@ -237,6 +299,7 @@ function CoolingTurbine({ unsafe }) {
           />
         </mesh>
       </group>
+      {/* Roof Warning Strobe Beacon */}
       <mesh position={[1.25, 0.02, 1.25]}>
         <cylinderGeometry args={[0.1, 0.12, 0.22, 12]} />
         <meshStandardMaterial
@@ -339,6 +402,7 @@ function ProduceCrate3D({
   isSelected,
   isHovered,
   isHighlighted,
+  isRoleDimmed,
   onSelectBatch,
   onHoverBatch,
 }) {
@@ -400,6 +464,8 @@ function ProduceCrate3D({
           color={color}
           roughness={0.35}
           metalness={0.15}
+          transparent={isRoleDimmed}
+          opacity={isRoleDimmed ? 0.35 : 1.0}
           emissive={showTooltip || isHighlighted ? color : '#000000'}
           emissiveIntensity={showTooltip || isHighlighted ? 0.45 : 0}
         />
@@ -446,6 +512,198 @@ function ProduceCrate3D({
   );
 }
 
+/**
+ * 3D Autonomous Forklift (AGV) that evacuates endangered pallets when a cold room overheats.
+ */
+function AutonomousForklift3D({ evacuationEvent, roomIndexMap, onEvacuationComplete }) {
+  const agvRef = useRef();
+  const forkRef = useRef();
+  const beaconRef = useRef();
+  const elapsedRef = useRef(0);
+  const completedRef = useRef(false);
+  const [statusLabel, setStatusLabel] = useState('AGV Standby');
+
+  const homePos = useMemo(() => [-7.8, 0, 2.55], []);
+
+  useEffect(() => {
+    elapsedRef.current = 0;
+    completedRef.current = false;
+    if (evacuationEvent) {
+      setStatusLabel(`AGV Dispatching -> ${evacuationEvent.fromRoomId}`);
+    } else {
+      setStatusLabel('AGV Standby');
+    }
+  }, [evacuationEvent]);
+
+  useFrame(({ clock }, delta) => {
+    if (!agvRef.current || !forkRef.current) return;
+
+    if (beaconRef.current) {
+      beaconRef.current.emissiveIntensity = evacuationEvent
+        ? 0.8 + Math.abs(Math.sin(clock.elapsedTime * 7)) * 1.4
+        : 0.25;
+    }
+
+    if (!evacuationEvent) {
+      agvRef.current.position.lerp(new THREE.Vector3(...homePos), Math.min(1, delta * 4));
+      agvRef.current.rotation.y += (0 - agvRef.current.rotation.y) * Math.min(1, delta * 4);
+      forkRef.current.position.y += (0.22 - forkRef.current.position.y) * Math.min(1, delta * 5);
+      return;
+    }
+
+    elapsedRef.current += delta;
+    const t = elapsedRef.current;
+
+    const fromPos = roomIndexMap[evacuationEvent.fromRoomId] || [-4.6, 0, 0];
+    const toPos = roomIndexMap[evacuationEvent.toRoomId] || [0, 0, 0];
+    const corridorZ = 2.55;
+
+    let posX = homePos[0];
+    let posZ = corridorZ;
+    let rotY = 0;
+    let forkY = 0.22;
+    let nextLabel = statusLabel;
+
+    if (t < 1.2) {
+      // Drive from home dock to front of source room
+      const p = easeInOutCubic(t / 1.2);
+      posX = homePos[0] + (fromPos[0] - homePos[0]) * p;
+      rotY = fromPos[0] >= homePos[0] ? 0 : Math.PI;
+      nextLabel = `AGV -> ${evacuationEvent.fromRoomId} (Rescue)`;
+    } else if (t < 2.1) {
+      // Turn into room, pick up pallet, lift forks
+      const p = easeInOutCubic((t - 1.2) / 0.9);
+      posX = fromPos[0];
+      posZ = corridorZ - Math.sin(p * Math.PI) * 1.15;
+      rotY = Math.PI / 2;
+      forkY = 0.22 + p * 0.48;
+      nextLabel = `Lifting ${evacuationEvent.evacuations.length} batch(es)`;
+    } else if (t < 3.9) {
+      // Transport crates along corridor to safe room
+      const p = easeInOutCubic((t - 2.1) / 1.8);
+      posX = fromPos[0] + (toPos[0] - fromPos[0]) * p;
+      posZ = corridorZ;
+      rotY = toPos[0] >= fromPos[0] ? 0 : Math.PI;
+      forkY = 0.7;
+      nextLabel = `Evacuating -> ${evacuationEvent.toRoomId}`;
+    } else if (t < 4.8) {
+      // Deposit pallet into safe room
+      const p = easeInOutCubic((t - 3.9) / 0.9);
+      posX = toPos[0];
+      posZ = corridorZ - Math.sin(p * Math.PI) * 1.15;
+      rotY = Math.PI / 2;
+      forkY = 0.7 - p * 0.48;
+      nextLabel = `Secured in ${evacuationEvent.toRoomId}!`;
+    } else if (t < 6.0) {
+      // Return to home dock
+      const p = easeInOutCubic((t - 4.8) / 1.2);
+      posX = toPos[0] + (homePos[0] - toPos[0]) * p;
+      rotY = Math.PI;
+      forkY = 0.22;
+      nextLabel = 'Returning to AGV Dock';
+    } else {
+      if (!completedRef.current) {
+        completedRef.current = true;
+        onEvacuationComplete();
+      }
+      return;
+    }
+
+    if (nextLabel !== statusLabel) {
+      setStatusLabel(nextLabel);
+    }
+
+    agvRef.current.position.set(posX, 0, posZ);
+    agvRef.current.rotation.y = rotY;
+    forkRef.current.position.y = forkY;
+  });
+
+  const carrying = Boolean(evacuationEvent && elapsedRef.current >= 1.65 && elapsedRef.current <= 4.35);
+
+  return (
+    <group ref={agvRef} position={homePos}>
+      {/* AGV Body */}
+      <RoundedBox args={[1.15, 0.46, 0.86]} radius={0.05} position={[-0.15, 0.38, 0]}>
+        <meshStandardMaterial color="#f59e0b" roughness={0.35} metalness={0.25} />
+      </RoundedBox>
+      {/* AGV Cab Frame */}
+      <mesh position={[-0.3, 0.82, 0]}>
+        <boxGeometry args={[0.68, 0.48, 0.76]} />
+        <meshStandardMaterial color="#1e293b" metalness={0.5} roughness={0.4} />
+      </mesh>
+      {/* Safety Strobe Beacon */}
+      <mesh position={[-0.3, 1.12, 0]}>
+        <cylinderGeometry args={[0.07, 0.08, 0.14, 12]} />
+        <meshStandardMaterial
+          ref={beaconRef}
+          color="#f97316"
+          emissive="#f97316"
+          emissiveIntensity={0.3}
+        />
+      </mesh>
+
+      {/* Vertical Lift Mast */}
+      <mesh position={[0.45, 0.72, -0.22]}>
+        <boxGeometry args={[0.08, 1.25, 0.08]} />
+        <meshStandardMaterial color="#475569" metalness={0.7} />
+      </mesh>
+      <mesh position={[0.45, 0.72, 0.22]}>
+        <boxGeometry args={[0.08, 1.25, 0.08]} />
+        <meshStandardMaterial color="#475569" metalness={0.7} />
+      </mesh>
+
+      {/* Fork Assembly + Carried Produce Crates */}
+      <group ref={forkRef} position={[0.5, 0.22, 0]}>
+        <mesh position={[0.35, 0, -0.18]}>
+          <boxGeometry args={[0.72, 0.05, 0.1]} />
+          <meshStandardMaterial color="#94a3b8" metalness={0.8} />
+        </mesh>
+        <mesh position={[0.35, 0, 0.18]}>
+          <boxGeometry args={[0.72, 0.05, 0.1]} />
+          <meshStandardMaterial color="#94a3b8" metalness={0.8} />
+        </mesh>
+
+        {carrying &&
+          (evacuationEvent?.evacuations || []).slice(0, 3).map((ev, idx) => (
+            <group key={ev.batchId} position={[0.38, 0.25 + idx * 0.34, 0]}>
+              <mesh position={[0, -0.16, 0]}>
+                <boxGeometry args={[0.62, 0.05, 0.62]} />
+                <meshStandardMaterial color="#b45309" />
+              </mesh>
+              <RoundedBox args={[0.52, 0.28, 0.52]} radius={0.03}>
+                <meshStandardMaterial color="#ef4444" emissive="#dc2626" emissiveIntensity={0.35} />
+              </RoundedBox>
+            </group>
+          ))}
+      </group>
+
+      {/* 4 Wheels */}
+      {[
+        [-0.5, 0.15, 0.44],
+        [-0.5, 0.15, -0.44],
+        [0.25, 0.15, 0.44],
+        [0.25, 0.15, -0.44],
+      ].map((p, i) => (
+        <mesh key={i} position={p} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.15, 0.15, 0.14, 14]} />
+          <meshStandardMaterial color="#090d16" roughness={0.9} />
+        </mesh>
+      ))}
+
+      {evacuationEvent && (
+        <Html position={[0, 1.55, 0]} center distanceFactor={14}>
+          <div className="bg-amber-600/95 border border-amber-300 text-white px-2.5 py-1 rounded-lg text-xs font-semibold shadow-lg whitespace-nowrap pointer-events-none">
+            {statusLabel}
+          </div>
+        </Html>
+      )}
+    </group>
+  );
+}
+
+/**
+ * Loading dock apron & lane markings in front of the cold rooms.
+ */
 function LoadingBayRoad() {
   return (
     <group position={[0, 0.015, 4.9]}>
@@ -658,14 +916,20 @@ export default function WarehouseScene3D({
   selectedRoomId,
   selectedBatchId,
   highlightedBatchIds,
+  activeRole,
+  activeFarmerId,
   autoRotate,
-  solarMetrics = { outputKw: '42.6', batteryPct: 94 },
+  cameraPreset,
+  solarMetrics,
   dispatchEvent,
+  evacuationEvent,
   onDispatchComplete,
+  onEvacuationComplete,
   onSelectRoom,
   onSelectBatch,
 }) {
   const [hoveredBatchId, setHoveredBatchId] = useState(null);
+  const controlsRef = useRef();
 
   const aiMap = useMemo(() => {
     const map = {};
@@ -683,12 +947,20 @@ export default function WarehouseScene3D({
     return map;
   }, [rooms]);
 
+  const evacuatingSet = useMemo(() => {
+    const set = new Set();
+    if (evacuationEvent?.evacuations) {
+      evacuationEvent.evacuations.forEach((e) => set.add(e.batchId));
+    }
+    return set;
+  }, [evacuationEvent]);
+
   const unsafeCount = useMemo(() => rooms.filter((r) => r.unsafe).length, [rooms]);
 
   const activeCrates = useMemo(() => {
     const slotCount = {};
     return batches
-      .filter((b) => b.status !== 'DEPLETED' && b.quantityKg > 0)
+      .filter((b) => b.status !== 'DEPLETED' && b.quantityKg > 0 && !evacuatingSet.has(b.batchId))
       .map((b) => {
         const base = roomIndexMap[b.roomId] || [0, 0, 0];
         const slot = slotCount[b.roomId] || 0;
@@ -703,11 +975,11 @@ export default function WarehouseScene3D({
         const z = base[2] + (row === 0 ? -0.58 : 0.58);
         return { batch: b, targetPosition: [x, y, z] };
       });
-  }, [batches, roomIndexMap]);
+  }, [batches, roomIndexMap, evacuatingSet]);
 
   return (
     <Canvas
-      camera={{ position: [0, 7.6, 14.5], fov: 46 }}
+      camera={{ position: CAMERA_PRESETS.overview.pos, fov: 46 }}
       onPointerMissed={() => {
         onSelectRoom(null);
         onSelectBatch(null);
@@ -720,6 +992,8 @@ export default function WarehouseScene3D({
       <ambientLight intensity={0.85} />
       <directionalLight position={[8, 16, 10]} intensity={1.35} />
       <pointLight position={[-6, 6, -4]} intensity={0.5} color="#38bdf8" />
+
+      <CameraRig cameraPreset={cameraPreset} controlsRef={controlsRef} />
 
       <Grid
         args={[28, 28]}
@@ -746,19 +1020,33 @@ export default function WarehouseScene3D({
         />
       ))}
 
-      {activeCrates.map(({ batch, targetPosition }) => (
-        <ProduceCrate3D
-          key={batch.batchId}
-          batch={batch}
-          targetPosition={targetPosition}
-          riskPrediction={aiMap[batch.batchId]}
-          isSelected={selectedBatchId === batch.batchId}
-          isHovered={hoveredBatchId === batch.batchId}
-          isHighlighted={highlightedBatchIds.has(batch.batchId)}
-          onSelectBatch={onSelectBatch}
-          onHoverBatch={setHoveredBatchId}
-        />
-      ))}
+      {activeCrates.map(({ batch, targetPosition }) => {
+        const isRoleDimmed =
+          activeRole === 'farmer' &&
+          activeFarmerId &&
+          batch.farmerId?.toUpperCase() !== activeFarmerId.toUpperCase();
+
+        return (
+          <ProduceCrate3D
+            key={batch.batchId}
+            batch={batch}
+            targetPosition={targetPosition}
+            riskPrediction={aiMap[batch.batchId]}
+            isSelected={selectedBatchId === batch.batchId}
+            isHovered={hoveredBatchId === batch.batchId}
+            isHighlighted={highlightedBatchIds.has(batch.batchId)}
+            isRoleDimmed={isRoleDimmed}
+            onSelectBatch={onSelectBatch}
+            onHoverBatch={setHoveredBatchId}
+          />
+        );
+      })}
+
+      <AutonomousForklift3D
+        evacuationEvent={evacuationEvent}
+        roomIndexMap={roomIndexMap}
+        onEvacuationComplete={onEvacuationComplete}
+      />
 
       <DeliveryTruck3D
         dispatchEvent={dispatchEvent}
@@ -767,9 +1055,10 @@ export default function WarehouseScene3D({
       />
 
       <OrbitControls
+        ref={controlsRef}
         enableDamping
         dampingFactor={0.07}
-        autoRotate={autoRotate && !dispatchEvent}
+        autoRotate={autoRotate && !dispatchEvent && !evacuationEvent}
         autoRotateSpeed={0.55}
         minDistance={5}
         maxDistance={24}
