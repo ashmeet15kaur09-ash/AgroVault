@@ -18,9 +18,12 @@ import main.util.ValidationException;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.PriorityQueue;
 
 /**
@@ -57,6 +60,17 @@ public class OrderService {
      */
     public synchronized OrderResult placeBulkOrder(String orderId, String buyerId, String cropName,
                                                   double requestedQuantityKg)
+            throws InsufficientStockException, ValidationException, SQLException {
+        return placeBulkOrder(orderId, buyerId, cropName, requestedQuantityKg, false, null);
+    }
+
+    /**
+     * Overloaded synchronized FEFO order placement supporting AI dynamic shelf-life markdown pricing.
+     */
+    public synchronized OrderResult placeBulkOrder(String orderId, String buyerId, String cropName,
+                                                  double requestedQuantityKg,
+                                                  boolean applyDynamicDiscount,
+                                                  Map<String, Double> dynamicUnitPriceOverrides)
             throws InsufficientStockException, ValidationException, SQLException {
 
         // 1. Validations
@@ -103,7 +117,8 @@ public class OrderService {
         while (remainingNeeded > 0 && !fefoQueue.isEmpty()) {
             ProduceBatch batch = fefoQueue.poll();
             double takeQty = Math.min(batch.getQuantityKg(), remainingNeeded);
-            double itemCost = takeQty * batch.getPricePerKg();
+            double effectiveUnitPrice = computeEffectiveUnitPrice(batch, applyDynamicDiscount, dynamicUnitPriceOverrides);
+            double itemCost = Math.round(takeQty * effectiveUnitPrice * 100.0) / 100.0;
 
             calculatedTotalAmount += itemCost;
             remainingNeeded -= takeQty;
@@ -203,6 +218,23 @@ public class OrderService {
 
     public List<Payment> getAllPayments() {
         return paymentDAO.findAll();
+    }
+
+    /**
+     * Computes effective unit price using AI-suggested overrides or FEFO shelf-life markdown rules.
+     */
+    public double computeEffectiveUnitPrice(ProduceBatch batch,
+                                            boolean applyDynamicDiscount,
+                                            Map<String, Double> dynamicUnitPriceOverrides) {
+        if (!applyDynamicDiscount) {
+            return batch.getPricePerKg();
+        }
+        if (dynamicUnitPriceOverrides != null && dynamicUnitPriceOverrides.containsKey(batch.getBatchId())) {
+            return dynamicUnitPriceOverrides.get(batch.getBatchId());
+        }
+        long daysLeft = Math.max(0, ChronoUnit.DAYS.between(LocalDate.now(), batch.getExpiryDate()));
+        double discountRate = (daysLeft <= 1) ? 0.50 : (daysLeft <= 2) ? 0.35 : (daysLeft <= 4) ? 0.15 : 0.0;
+        return Math.round(batch.getPricePerKg() * (1.0 - discountRate) * 100.0) / 100.0;
     }
 
     // Helper class to store batch deduction planning
