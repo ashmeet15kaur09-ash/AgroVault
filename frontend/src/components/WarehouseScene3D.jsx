@@ -27,8 +27,125 @@ function easeInOutCubic(t) {
 }
 
 /**
- * Multi-tier industrial steel pallet rack inside each cold room.
+ * 3D Cooling Mist (safe) & Rising Overheat Smoke/Heat Particles (unsafe).
  */
+function RoomParticles3D({ unsafe }) {
+  const count = 16;
+  const meshRefs = useRef([]);
+  const seeds = useMemo(
+    () =>
+      Array.from({ length: count }, (_, i) => ({
+        x: ((i * 37) % 24) / 10 - 1.2,
+        z: ((i * 53) % 24) / 10 - 1.2,
+        phase: (i * 0.41) % 1,
+        speed: 0.32 + (i % 5) * 0.08,
+        radius: 0.045 + (i % 3) * 0.018,
+      })),
+    []
+  );
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    seeds.forEach((s, i) => {
+      const m = meshRefs.current[i];
+      if (!m) return;
+      const cycle = (s.phase + t * (unsafe ? s.speed * 1.9 : s.speed * 0.7)) % 1;
+      const y = unsafe ? 0.3 + cycle * 3.1 : 2.6 - cycle * 2.1;
+      const drift = Math.sin(t * 2 + i) * 0.14;
+      m.position.set(s.x + drift, y, s.z + Math.cos(t * 1.6 + i) * 0.12);
+      const scalePulse = unsafe ? 0.8 + cycle * 0.9 : 1.0 - cycle * 0.35;
+      m.scale.setScalar(scalePulse);
+    });
+  });
+
+  return (
+    <group>
+      {seeds.map((s, i) => (
+        <mesh key={i} ref={(el) => (meshRefs.current[i] = el)}>
+          <sphereGeometry args={[s.radius, 8, 8]} />
+          <meshStandardMaterial
+            color={unsafe ? '#fb7185' : '#7dd3fc'}
+            emissive={unsafe ? '#ef4444' : '#38bdf8'}
+            emissiveIntensity={unsafe ? 1.1 : 0.45}
+            transparent
+            opacity={unsafe ? 0.65 : 0.35}
+            depthWrite={false}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/**
+ * Solar-Powered Warehouse Roof Canopy spanning behind & above the 3 cold rooms.
+ */
+function SolarCanopy3D({ solarMetrics, unsafeCount }) {
+  const pulseRef = useRef();
+  useFrame(({ clock }) => {
+    if (pulseRef.current) {
+      pulseRef.current.emissiveIntensity = 0.4 + Math.sin(clock.elapsedTime * 2.4) * 0.25;
+    }
+  });
+
+  const pillars = [-6.4, -2.2, 2.2, 6.4];
+  const panels = [-5.0, -3.0, -1.0, 1.0, 3.0, 5.0];
+
+  return (
+    <group position={[0, 0, -2.3]}>
+      {pillars.map((x, i) => (
+        <mesh key={i} position={[x, 2.0, 0]}>
+          <boxGeometry args={[0.16, 4.0, 0.16]} />
+          <meshStandardMaterial color="#475569" metalness={0.75} roughness={0.3} />
+        </mesh>
+      ))}
+
+      <mesh position={[0, 4.0, 0.35]}>
+        <boxGeometry args={[13.6, 0.18, 2.6]} />
+        <meshStandardMaterial color="#1e293b" metalness={0.65} roughness={0.4} />
+      </mesh>
+
+      {panels.map((x, idx) => (
+        <group key={idx} position={[x, 4.28, 0.35]} rotation={[0.26, 0, 0]}>
+          <mesh>
+            <boxGeometry args={[1.76, 0.06, 2.15]} />
+            <meshStandardMaterial color="#94a3b8" metalness={0.8} roughness={0.25} />
+          </mesh>
+          <mesh position={[0, 0.035, 0]}>
+            <boxGeometry args={[1.66, 0.02, 2.05]} />
+            <meshStandardMaterial
+              color="#0f295c"
+              metalness={0.7}
+              roughness={0.18}
+              emissive="#1d4ed8"
+              emissiveIntensity={0.2}
+            />
+          </mesh>
+        </group>
+      ))}
+
+      <mesh position={[0, 3.88, 1.15]}>
+        <boxGeometry args={[12.8, 0.07, 0.07]} />
+        <meshStandardMaterial
+          ref={pulseRef}
+          color={unsafeCount > 0 ? '#f59e0b' : '#22c55e'}
+          emissive={unsafeCount > 0 ? '#f59e0b' : '#10b981'}
+          emissiveIntensity={0.6}
+        />
+      </mesh>
+
+      <Html position={[0, 5.05, 0.35]} center distanceFactor={16}>
+        <div className="bg-slate-950/90 border border-emerald-500/40 text-slate-100 px-3 py-1 rounded-full text-xs font-medium shadow-lg whitespace-nowrap pointer-events-none flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span>
+            Solar Roof: {solarMetrics.outputKw} kW • Battery {solarMetrics.batteryPct}%
+          </span>
+        </div>
+      </Html>
+    </group>
+  );
+}
+
 function PalletRack3D({ unsafe }) {
   const uprights = [
     [-1.25, 1.25, -1.15],
@@ -41,26 +158,20 @@ function PalletRack3D({ unsafe }) {
 
   return (
     <group>
-      {/* 4 Vertical Steel Corner Uprights */}
       {uprights.map((pos, i) => (
         <mesh key={i} position={pos}>
           <boxGeometry args={[0.08, 2.25, 0.08]} />
           <meshStandardMaterial color="#64748b" metalness={0.7} roughness={0.3} />
         </mesh>
       ))}
-
-      {/* Side Cross Braces */}
       {[-1.25, 1.25].map((x, idx) => (
         <mesh key={`brace-${idx}`} position={[x, 1.25, 0]} rotation={[Math.PI / 4, 0, 0]}>
           <boxGeometry args={[0.03, 2.2, 0.03]} />
           <meshStandardMaterial color="#475569" metalness={0.6} roughness={0.4} />
         </mesh>
       ))}
-
-      {/* 2 Horizontal Rack Tiers (Orange Industrial Beams + Slatted Deck) */}
       {shelfHeights.map((y, tierIdx) => (
         <group key={`tier-${tierIdx}`} position={[0, y, 0]}>
-          {/* Front & Back Cross Beams */}
           <mesh position={[0, 0, 1.15]}>
             <boxGeometry args={[2.56, 0.08, 0.06]} />
             <meshStandardMaterial color={beamColor} metalness={0.4} roughness={0.4} />
@@ -69,7 +180,6 @@ function PalletRack3D({ unsafe }) {
             <boxGeometry args={[2.56, 0.08, 0.06]} />
             <meshStandardMaterial color={beamColor} metalness={0.4} roughness={0.4} />
           </mesh>
-          {/* Left & Right Side Beams */}
           <mesh position={[-1.25, 0, 0]}>
             <boxGeometry args={[0.06, 0.08, 2.3]} />
             <meshStandardMaterial color={beamColor} metalness={0.4} roughness={0.4} />
@@ -78,8 +188,6 @@ function PalletRack3D({ unsafe }) {
             <boxGeometry args={[0.06, 0.08, 2.3]} />
             <meshStandardMaterial color={beamColor} metalness={0.4} roughness={0.4} />
           </mesh>
-
-          {/* Wire-mesh Shelf Deck */}
           <mesh position={[0, 0.02, 0]}>
             <boxGeometry args={[2.42, 0.03, 2.22]} />
             <meshStandardMaterial color="#334155" metalness={0.5} roughness={0.6} />
@@ -92,9 +200,16 @@ function PalletRack3D({ unsafe }) {
 
 function CoolingTurbine({ unsafe }) {
   const rotorRef = useRef();
-  useFrame((_, delta) => {
+  const beaconRef = useRef();
+
+  useFrame(({ clock }, delta) => {
     if (rotorRef.current) {
-      rotorRef.current.rotation.y += delta * (unsafe ? 9.0 : 3.2);
+      rotorRef.current.rotation.y += delta * (unsafe ? 9.5 : 3.2);
+    }
+    if (beaconRef.current) {
+      beaconRef.current.emissiveIntensity = unsafe
+        ? 0.4 + Math.abs(Math.sin(clock.elapsedTime * 8)) * 2.2
+        : 0.2;
     }
   });
 
@@ -122,6 +237,15 @@ function CoolingTurbine({ unsafe }) {
           />
         </mesh>
       </group>
+      <mesh position={[1.25, 0.02, 1.25]}>
+        <cylinderGeometry args={[0.1, 0.12, 0.22, 12]} />
+        <meshStandardMaterial
+          ref={beaconRef}
+          color={unsafe ? '#ef4444' : '#0ea5e9'}
+          emissive={unsafe ? '#ef4444' : '#0ea5e9'}
+          emissiveIntensity={0.2}
+        />
+      </mesh>
     </group>
   );
 }
@@ -159,7 +283,6 @@ function ColdRoom3D({ room, position, isSelected, onSelect }) {
         document.body.style.cursor = 'auto';
       }}
     >
-      {/* Base Insulated Platform */}
       <RoundedBox args={[3.5, 0.2, 3.5]} radius={0.05} position={[0, 0.1, 0]}>
         <meshStandardMaterial
           color={unsafe ? '#450a0a' : '#0f172a'}
@@ -168,10 +291,9 @@ function ColdRoom3D({ room, position, isSelected, onSelect }) {
         />
       </RoundedBox>
 
-      {/* Internal Multi-Tier Pallet Rack */}
       <PalletRack3D unsafe={unsafe} />
+      <RoomParticles3D unsafe={unsafe} />
 
-      {/* Glass Cold Chamber */}
       <mesh position={[0, 1.5, 0]}>
         <boxGeometry args={[3.25, 2.6, 3.25]} />
         <meshPhysicalMaterial
@@ -185,17 +307,14 @@ function ColdRoom3D({ room, position, isSelected, onSelect }) {
         />
       </mesh>
 
-      {/* Structural Wireframe Outline */}
       <lineSegments position={[0, 1.5, 0]}>
         <edgesGeometry args={[wireGeom]} />
         <lineBasicMaterial color={frameColor} />
       </lineSegments>
 
-      {/* Roof Cooling Turbine */}
       <CoolingTurbine unsafe={unsafe} />
 
-      {/* Floating 3D Telemetry Tag */}
-      <Html position={[0, 3.45, 0]} center distanceFactor={14}>
+      <Html position={[0, 3.5, 0]} center distanceFactor={14}>
         <button
           onClick={() => onSelect(room.roomId)}
           className={`px-2.5 py-1 rounded-lg text-xs font-semibold border shadow-lg whitespace-nowrap transition ${
@@ -235,16 +354,10 @@ function ProduceCrate3D({
   useFrame((_, delta) => {
     if (!groupRef.current) return;
     const target = new THREE.Vector3(...targetPosition);
-    const dist = currentPos.current.distanceTo(target);
-    currentPos.current.lerp(target, Math.min(1, delta * 4.5));
-    const arcY = dist > 0.25 ? Math.sin(Math.min(1, dist / 4.6) * Math.PI) * 1.4 : 0;
-    groupRef.current.position.set(
-      currentPos.current.x,
-      currentPos.current.y + arcY,
-      currentPos.current.z
-    );
+    currentPos.current.lerp(target, Math.min(1, delta * 5.0));
+    groupRef.current.position.copy(currentPos.current);
 
-    const targetHoverScale = isHovered || isSelected ? 1.09 : 1.0;
+    const targetHoverScale = isHovered || isSelected ? 1.1 : 1.0;
     groupRef.current.scale.lerp(
       new THREE.Vector3(targetHoverScale, targetHoverScale, targetHoverScale),
       Math.min(1, delta * 12)
@@ -277,13 +390,11 @@ function ProduceCrate3D({
         document.body.style.cursor = 'auto';
       }}
     >
-      {/* Miniature Wooden Pallet Base */}
       <mesh position={[0, -0.28, 0]}>
         <boxGeometry args={[scale + 0.12, 0.06, scale + 0.12]} />
         <meshStandardMaterial color="#b45309" roughness={0.85} />
       </mesh>
 
-      {/* Produce Crate Body */}
       <RoundedBox args={[scale, 0.5, scale]} radius={0.04}>
         <meshStandardMaterial
           color={color}
@@ -299,7 +410,6 @@ function ProduceCrate3D({
         <lineBasicMaterial color={showTooltip ? '#ffffff' : '#0f172a'} />
       </lineSegments>
 
-      {/* Hover / Selected Floating Tooltip */}
       {showTooltip && (
         <Html position={[0, 0.85, 0]} center distanceFactor={12}>
           <div className="bg-slate-950/95 backdrop-blur border border-slate-500 text-slate-100 px-3 py-2 rounded-xl text-xs shadow-2xl whitespace-nowrap pointer-events-none space-y-0.5">
@@ -325,7 +435,7 @@ function ProduceCrate3D({
               >
                 AI Risk: {riskPrediction.risk_level} ({riskPrediction.spoilage_risk_score}%)
                 {riskPrediction.recommended_discount_pct > 0
-                  ? ` • Suggest -${riskPrediction.recommended_discount_pct}%`
+                  ? ` • Checkout -${riskPrediction.recommended_discount_pct}% (₹${riskPrediction.recommended_price_per_kg}/kg)`
                   : ''}
               </div>
             )}
@@ -336,31 +446,25 @@ function ProduceCrate3D({
   );
 }
 
-/**
- * Loading dock apron & lane markings in front of the cold rooms.
- */
 function LoadingBayRoad() {
   return (
     <group position={[0, 0.015, 4.9]}>
-      {/* Asphalt / Concrete Lane */}
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[26, 2.7]} />
         <meshStandardMaterial color="#0f172a" roughness={0.9} />
       </mesh>
-      {/* Yellow Dock Stripes */}
       {[-1.3, 1.3].map((zOff, i) => (
         <mesh key={i} position={[0, 0.005, zOff]} rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={[26, 0.06]} />
           <meshStandardMaterial color="#eab308" />
         </mesh>
       ))}
-      {/* Loading Zone Pad */}
       <mesh position={[0, 0.004, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[4.4, 2.3]} />
         <meshStandardMaterial color="#1e293b" />
       </mesh>
       <Html position={[0, 0.05, 1.6]} center distanceFactor={18}>
-        <span className="text-[11px] font-mono uppercase tracking-widest text-amber-400/80 bg-slate-950/75 px-2 py-0.5 rounded border border-amber-500/30 pointer-events-none whitespace-nowrap">
+        <span className="text-xs font-mono uppercase tracking-widest text-amber-400/80 bg-slate-950/75 px-2 py-0.5 rounded border border-amber-500/30 pointer-events-none whitespace-nowrap">
           FEFO Dispatch Loading Bay
         </span>
       </Html>
@@ -368,9 +472,6 @@ function LoadingBayRoad() {
   );
 }
 
-/**
- * 3D Refrigerated Delivery Truck + Flying Crate Loading Animation.
- */
 function DeliveryTruck3D({ dispatchEvent, roomIndexMap, onDispatchComplete }) {
   const truckRef = useRef();
   const doorRef = useRef();
@@ -397,18 +498,15 @@ function DeliveryTruck3D({ dispatchEvent, roomIndexMap, onDispatchComplete }) {
     let nextLabel = '';
 
     if (t < 1.5) {
-      // Phase 1: Arrive from left (-14 -> 0)
       const p = easeInOutCubic(t / 1.5);
       truckX = -14 + 14 * p;
       wheelSpeed = (1 - p) * 10 + 2;
       nextLabel = `Truck Arriving for ${dispatchEvent.orderId}`;
     } else if (t < 4.0) {
-      // Phase 2: Docked & Loading Allocated Crates
       truckX = 0;
       wheelSpeed = 0;
       nextLabel = `Loading ${dispatchEvent.totalKg} kg ${dispatchEvent.cropName}...`;
     } else if (t < 6.2) {
-      // Phase 3: Depart to right (0 -> +16)
       const p = easeInOutCubic((t - 4.0) / 2.2);
       truckX = 16 * p;
       wheelSpeed = p * 14 + 2;
@@ -427,19 +525,16 @@ function DeliveryTruck3D({ dispatchEvent, roomIndexMap, onDispatchComplete }) {
 
     truckRef.current.position.set(truckX, 0, 4.9);
 
-    // Spin wheels while rolling
     wheelRefs.current.forEach((w) => {
       if (w) w.rotation.z -= delta * wheelSpeed;
     });
 
-    // Open rear tailgate during loading phase
     if (doorRef.current) {
       const isLoading = t >= 1.4 && t <= 4.1;
       const targetRot = isLoading ? -Math.PI / 2.1 : 0;
       doorRef.current.rotation.x += (targetRot - doorRef.current.rotation.x) * Math.min(1, delta * 8);
     }
 
-    // Animate each allocated batch crate flying from its cold room into the truck trailer
     const allocations = dispatchEvent.allocations || [];
     allocations.forEach((alloc, idx) => {
       const crateMesh = crateRefs.current[idx];
@@ -450,7 +545,6 @@ function DeliveryTruck3D({ dispatchEvent, roomIndexMap, onDispatchComplete }) {
       const startY = 1.05;
       const startZ = roomBase[2];
 
-      // Target slot inside the truck cargo trailer
       const slotOffsetX = -0.8 + (idx % 3) * 0.55;
       const endX = truckX + slotOffsetX;
       const endY = 1.02 + Math.floor(idx / 3) * 0.4;
@@ -470,7 +564,6 @@ function DeliveryTruck3D({ dispatchEvent, roomIndexMap, onDispatchComplete }) {
           startZ + (endZ - startZ) * p
         );
       } else {
-        // Locked inside moving truck bed
         crateMesh.visible = true;
         crateMesh.position.set(endX, endY, endZ);
       }
@@ -490,7 +583,6 @@ function DeliveryTruck3D({ dispatchEvent, roomIndexMap, onDispatchComplete }) {
 
   return (
     <group>
-      {/* Flying Dispatch Crates */}
       {(dispatchEvent.allocations || []).map((alloc, idx) => (
         <mesh
           key={`${dispatchEvent.id}-${alloc.batchId}-${idx}`}
@@ -502,25 +594,20 @@ function DeliveryTruck3D({ dispatchEvent, roomIndexMap, onDispatchComplete }) {
         </mesh>
       ))}
 
-      {/* Refrigerated Delivery Truck */}
       <group ref={truckRef} position={[-14, 0, 4.9]}>
-        {/* Chassis */}
         <mesh position={[0.1, 0.42, 0]}>
           <boxGeometry args={[4.4, 0.22, 1.6]} />
           <meshStandardMaterial color="#1e293b" metalness={0.6} roughness={0.4} />
         </mesh>
 
-        {/* Refrigerated Cargo Box */}
         <RoundedBox args={[2.9, 1.55, 1.75]} radius={0.06} position={[-0.55, 1.3, 0]}>
           <meshStandardMaterial color="#f8fafc" roughness={0.3} metalness={0.1} />
         </RoundedBox>
-        {/* AgroVault Emerald Side Stripe */}
         <mesh position={[-0.55, 1.28, 0]}>
           <boxGeometry args={[2.92, 0.24, 1.77]} />
           <meshStandardMaterial color="#10b981" emissive="#059669" emissiveIntensity={0.25} />
         </mesh>
 
-        {/* Tailgate Ramp (Left/Rear of trailer) */}
         <group ref={doorRef} position={[-2.0, 0.55, 0]}>
           <mesh position={[0, 0.65, 0]}>
             <boxGeometry args={[0.08, 1.3, 1.65]} />
@@ -528,16 +615,13 @@ function DeliveryTruck3D({ dispatchEvent, roomIndexMap, onDispatchComplete }) {
           </mesh>
         </group>
 
-        {/* Truck Cab */}
         <RoundedBox args={[1.25, 1.25, 1.68]} radius={0.08} position={[1.55, 1.15, 0]}>
           <meshStandardMaterial color="#0284c7" roughness={0.3} metalness={0.3} />
         </RoundedBox>
-        {/* Windshield */}
         <mesh position={[2.16, 1.32, 0]}>
           <boxGeometry args={[0.08, 0.55, 1.4]} />
           <meshStandardMaterial color="#bae6fd" metalness={0.8} roughness={0.1} />
         </mesh>
-        {/* Headlights */}
         {[-0.55, 0.55].map((zOff, i) => (
           <mesh key={i} position={[2.19, 0.72, zOff]}>
             <boxGeometry args={[0.05, 0.16, 0.24]} />
@@ -545,7 +629,6 @@ function DeliveryTruck3D({ dispatchEvent, roomIndexMap, onDispatchComplete }) {
           </mesh>
         ))}
 
-        {/* Wheels */}
         {wheelPositions.map((pos, i) => (
           <mesh
             key={i}
@@ -558,7 +641,6 @@ function DeliveryTruck3D({ dispatchEvent, roomIndexMap, onDispatchComplete }) {
           </mesh>
         ))}
 
-        {/* Floating Dispatch Status Tag */}
         <Html position={[0, 2.55, 0]} center distanceFactor={14}>
           <div className="bg-emerald-600/95 border border-emerald-300 text-white px-3 py-1 rounded-lg text-xs font-semibold shadow-xl whitespace-nowrap pointer-events-none">
             {phaseLabel}
@@ -577,6 +659,7 @@ export default function WarehouseScene3D({
   selectedBatchId,
   highlightedBatchIds,
   autoRotate,
+  solarMetrics = { outputKw: '42.6', batteryPct: 94 },
   dispatchEvent,
   onDispatchComplete,
   onSelectRoom,
@@ -600,7 +683,8 @@ export default function WarehouseScene3D({
     return map;
   }, [rooms]);
 
-  // Arrange crates neatly onto the 2-tier pallet racks inside each cold room
+  const unsafeCount = useMemo(() => rooms.filter((r) => r.unsafe).length, [rooms]);
+
   const activeCrates = useMemo(() => {
     const slotCount = {};
     return batches
@@ -612,7 +696,7 @@ export default function WarehouseScene3D({
 
         const col = slot % 2;
         const row = Math.floor(slot / 2) % 2;
-        const tier = Math.floor(slot / 4); // Tier 0: bottom shelf, Tier 1: top shelf
+        const tier = Math.floor(slot / 4);
 
         const x = base[0] + (col === 0 ? -0.62 : 0.62);
         const y = tier === 0 ? 0.62 : 1.66;
@@ -623,7 +707,7 @@ export default function WarehouseScene3D({
 
   return (
     <Canvas
-      camera={{ position: [0, 7.2, 13.8], fov: 46 }}
+      camera={{ position: [0, 7.6, 14.5], fov: 46 }}
       onPointerMissed={() => {
         onSelectRoom(null);
         onSelectBatch(null);
@@ -631,10 +715,10 @@ export default function WarehouseScene3D({
       className="w-full h-full bg-slate-950"
     >
       <color attach="background" args={['#060b16']} />
-      <fog attach="fog" args={['#060b16', 22, 42]} />
+      <fog attach="fog" args={['#060b16', 24, 46]} />
 
-      <ambientLight intensity={0.8} />
-      <directionalLight position={[8, 14, 10]} intensity={1.35} />
+      <ambientLight intensity={0.85} />
+      <directionalLight position={[8, 16, 10]} intensity={1.35} />
       <pointLight position={[-6, 6, -4]} intensity={0.5} color="#38bdf8" />
 
       <Grid
@@ -645,10 +729,11 @@ export default function WarehouseScene3D({
         sectionSize={4}
         sectionThickness={1}
         sectionColor="#334155"
-        fadeDistance={26}
+        fadeDistance={28}
         position={[0, 0.01, 0]}
       />
 
+      <SolarCanopy3D solarMetrics={solarMetrics} unsafeCount={unsafeCount} />
       <LoadingBayRoad />
 
       {rooms.map((room, idx) => (
@@ -686,7 +771,7 @@ export default function WarehouseScene3D({
         dampingFactor={0.07}
         autoRotate={autoRotate && !dispatchEvent}
         autoRotateSpeed={0.55}
-        minDistance={6}
+        minDistance={5}
         maxDistance={24}
         maxPolarAngle={Math.PI / 2 - 0.06}
       />
